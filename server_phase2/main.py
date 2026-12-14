@@ -16,7 +16,7 @@ import store
 import config
 from database import SessionLocal
 from errors import AppError
-from routers import auth, inventory, jobs, lookups, users
+from routers import appointments, auth, inventory, jobs, lookups, orders, users
 
 log = logging.getLogger("uvicorn.error")
 app = FastAPI(title="GarageDesk API", description="Garage job cards, estimates and billing. PostgreSQL, JWT login, role-based permissions, inventory.")
@@ -84,5 +84,5 @@ def health():
         return {"status": "ok", "uptimeSeconds": int(time.time() - STARTED), "jobs": store.job_count(db), "failRate": FAIL_RATE, "simulatedDelay": DELAY}
 
 
-for r in (auth.router, users.router, inventory.router, jobs.router, lookups.router):
+for r in (auth.router, users.router, inventory.router, orders.router, appointments.router, jobs.router, lookups.router):
     app.include_router(r)

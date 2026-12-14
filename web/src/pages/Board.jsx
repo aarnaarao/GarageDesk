@@ -14,8 +14,8 @@ export default function Board() {
   const { can } = useUI()
   const move = useMove()
   const [params] = useSearchParams()
-  const [q, setQ] = useState(''), [status, setStatus] = useState(''), [prio, setPrio] = useState(''), [over, setOver] = useState(null)
-  const list = useJobs({ q: useDebounce(q.trim(), 300), status })
+  const [q, setQ] = useState(''), [status, setStatus] = useState(''), [prio, setPrio] = useState(''), [over, setOver] = useState(null), [sort, setSort] = useState('number')
+  const list = useJobs({ q: useDebounce(q.trim(), 300), status, sort, order: sort === 'priority' ? 'desc' : 'asc', limit: 200 })
   const show = params.get('show')
   const named = FILTERS[show], byStatus = STATUSES.includes(show)
   const base = named ? named[1] : byStatus ? (j) => j.status === show : () => true
@@ -29,6 +29,7 @@ export default function Board() {
         <Field className="grow" id="q" label="Search" type="search" placeholder="Registration, customer or mechanic" autoFocus={params.get('focus') === '1'} value={q} onChange={(e) => setQ(e.target.value)} />
         <Field as="select" id="st" label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</Field>
         <Field as="select" id="pr" label="Priority" value={prio} onChange={(e) => setPrio(e.target.value)}><option value="">All priorities</option>{PRIORITIES.map((s) => <option key={s}>{s}</option>)}</Field>
+        <Field as="select" id="so" label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}><option value="number">Job number</option><option value="promisedDate">Promised date</option><option value="priority">Priority (urgent first)</option></Field>
         {filtering && <Button onClick={() => { setQ(''); setStatus(''); setPrio('') }}>Clear</Button>}
       </div>
       {label && <div className="banner info" role="status">Showing: <strong>{label}</strong>. <Link to="/board">Clear filter</Link></div>}

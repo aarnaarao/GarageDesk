@@ -17,11 +17,15 @@ import PartDetail from './pages/PartDetail'
 import Users from './pages/Users'
 import Audit from './pages/Audit'
 import ChangePassword from './pages/ChangePassword'
+import Roles from './pages/Roles'
+import PurchaseOrder from './pages/PurchaseOrder'
+import Appointments from './pages/Appointments'
+import Reports from './pages/Reports'
 import Forbidden from './pages/Forbidden'
 // The sidebar is built from permissions, not from role names: [path, label, icon, permission needed]
 const NAV = [
-  ['/', 'Dashboard', 'grid', 'dashboard.view'], ['/board', 'Job board', 'board', 'jobs.read_all'], ['/new', 'New job', 'plus', 'jobs.write'], ['/customers', 'Customers', 'users', 'jobs.read_all'],
-  ['/mine', 'My jobs', 'clip', 'jobs.read_own', true], ['/inventory', 'Inventory', 'box', 'inventory.read'], ['/users', 'Users', 'users', 'users.manage'], ['/audit', 'Audit log', 'receipt', 'audit.read'],
+  ['/', 'Dashboard', 'grid', 'dashboard.view'], ['/board', 'Job board', 'board', 'jobs.read_all'], ['/new', 'New job', 'plus', 'jobs.write'], ['/customers', 'Customers', 'users', 'jobs.read_all'], ['/appointments', 'Appointments', 'cal', 'jobs.read_all'], ['/reports', 'Reports', 'coin', 'dashboard.view'],
+  ['/mine', 'My jobs', 'clip', 'jobs.read_own', true], ['/inventory', 'Inventory', 'box', 'inventory.read'], ['/users', 'Users', 'users', 'users.manage'], ['/roles', 'Roles', 'key', 'users.manage'], ['/audit', 'Audit log', 'receipt', 'audit.read'],
 ]
 export default function App() {
   const { ui, can } = useUI()
@@ -80,6 +84,8 @@ export default function App() {
           <Route path="/jobs/:id" element={<JobDetail />} />
           <Route path="/inventory" element={guard('inventory.read', <Inventory />)} /><Route path="/inventory/:id" element={guard('inventory.read', <PartDetail />)} />
           <Route path="/users" element={guard('users.manage', <Users />)} /><Route path="/audit" element={guard('audit.read', <Audit />)} />
+          <Route path="/appointments" element={guard('jobs.read_all', <Appointments />)} /><Route path="/reports" element={guard('dashboard.view', <Reports />)} />
+          <Route path="/roles" element={guard('users.manage', <Roles />)} /><Route path="/orders/:id" element={guard('inventory.read', <PurchaseOrder />)} />
           <Route path="/account" element={<ChangePassword />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<p>Page not found. <a href={home}>Go home</a>.</p>} />

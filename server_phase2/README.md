@@ -23,7 +23,7 @@ If your database has an older, partial schema, wipe it once: `docker compose dow
 **Demo logins (development passwords, change them in any shared environment):**
 ravi@garage.demo / owner123 (Owner) · meera@garage.demo / advisor123 (Advisor) · imran@garage.demo / mechanic123 (Mechanic). Also suresh@, deepak@ and farhan@garage.demo, all with mechanic123.
 
-## Tests (60, against a real PostgreSQL)
+## Tests (69, against a real PostgreSQL)
 The tests wipe their database, so they use a separate one and refuse to run against a name that does not end in `_test`.
 ```powershell
 docker compose exec db psql -U garagedesk -c "CREATE DATABASE garagedesk_test"
@@ -31,10 +31,10 @@ $env:TEST_DATABASE_URL = "postgresql+psycopg://garagedesk:garagedesk@localhost:5
 $env:SECRET_KEY = "any-long-random-string-for-tests-only"
 pytest
 ```
-They build the schema with `alembic upgrade head`, re-seed before every test, and cover: login and lockout, 401 vs 403 on every protected route, the permission matrix, the own-jobs rule, deactivated users, the last-active-Owner rule, forced password change, stock issue/return/409, stock equals the sum of movements, a concurrent "last two batteries" race, price snapshots, locked paid jobs, bays, version conflicts and idempotency keys.
+They build the schema with `alembic upgrade head`, re-seed before every test, and cover: login and lockout, 401 vs 403 on every protected route, the permission matrix, the own-jobs rule, deactivated users, the last-active-Owner rule, forced password change, stock issue/return/409, stock equals the sum of movements, a concurrent "last two batteries" race, price snapshots, locked paid jobs, bays, version conflicts and idempotency keys, purchase orders (partial and full receipts), editable role permissions, appointments (six bookings per hour, check-in creates the job once) and reports.
 
 ## What is where
-`models.py` tables · `migrations/versions/0001–0004` schema history · `schemas.py` request/response shapes · `permissions.py` codes and the role matrix · `deps.py` `current_user` + `require(code)` · `store.py` all data access · `routers/` thin routes · `seed.py` the seed command (there is no reset endpoint) · `tests/`.
+`models.py` tables · `migrations/versions/0001–0005` schema history · `schemas.py` request/response shapes · `permissions.py` codes and the role matrix · `deps.py` `current_user` + `require(code)` · `store.py` all data access · `routers/` thin routes · `seed.py` the seed command (there is no reset endpoint) · `tests/`.
 
 ## Notes
 - Money is `NUMERIC(12,2)` and Python `Decimal`. Timestamps are `timestamptz` (UTC). Ids are UUIDs. Foreign keys are `ON DELETE RESTRICT`. Nothing is hard-deleted.
@@ -42,4 +42,5 @@ They build the schema with `alembic upgrade head`, re-seed before every test, an
 - Two cars cannot share a bay: a partial unique index enforces it in the database.
 - Job numbers come from a PostgreSQL sequence (`job_number_seq`).
 - Phase 1 pagination: list routes send `X-Total-Count`. Dashboard and revenue totals are computed in Python over all jobs (fine at garage scale; move to SQL aggregates if it grows).
-- Not built: purchase orders (P12), editable permissions (P13), bays/appointments/reports as new DB features (P14), the Playwright test (P15), refresh tokens.
+- Also built: purchase orders (`/api/purchase-orders`), editable role permissions (`PUT /api/roles/{id}/permissions`, the Owner role always keeps `users.manage`), appointments with check-in (`/api/appointments`) and a reports overview (`/api/reports/overview`).
+- Not built: refresh tokens (Tier 2 says they are optional in the brief's table: access tokens only here).

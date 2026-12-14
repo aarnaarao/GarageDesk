@@ -5,7 +5,8 @@ Garage management: drop-off → job card → mechanic → estimate → GST invoi
 - `web/` React 18 + Vite front end (talks to `server_phase2/`).
 - `server_phase2/` **FastAPI + PostgreSQL 16 + Alembic**: the Phase 2 back end. See its README for the exact Windows PowerShell steps.
 - `server/` the earlier in-memory back end (Phase 1b + cookie login). Kept as a fallback; the current `web/` does not talk to it.
-- `docs/DESIGN.md` research, flows, tokens, states, accessibility, API contract and decisions (sections 22 onwards cover Phase 2).
+- `e2e/` the automated browser test of the demo script (Playwright). See its README.
+- `docs/DESIGN.md` research, flows, tokens, states, accessibility, API contract and decisions (sections 22 and 23 cover Phase 2).
 - `docker-compose.yml` PostgreSQL 16 for development.
 
 Quick start: `docker compose up -d db`, then follow `server_phase2/README.md`, then `cd web; npm install; npm run dev`.

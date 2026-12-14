@@ -6,7 +6,7 @@ import { useToast } from '../components/Toast'
 import { Async, Skeleton } from '../components/Async'
 import { Button, ConfirmDialog, Empty, Field, Modal, Pager, when } from '../components/ui'
 import { money } from '../utils/format'
-import { StockChip } from './Inventory'
+import { PartForm, StockChip } from './Inventory'
 const LIMIT = 10
 const TYPE = { receive: 'Received', issue: 'Used on job', return: 'Returned from job', adjust: 'Adjusted' }
 const sign = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`)
@@ -78,7 +78,7 @@ function PartView({ p }) {
   return (
     <>
       <div className="head"><div><Link to="/inventory">← Inventory</Link><h1 style={{ marginTop: 8 }}>{p.name}</h1><p className="sub"><code>{p.sku}</code> · {p.category}{!p.isActive && ' · Not sold any more'}</p></div>
-        {w ? <div className="row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Button variant="primary" onClick={() => setDlg('receive')}>Receive stock</Button><Button onClick={() => setDlg('adjust')}>Adjust stock</Button>
+        {w ? <div className="row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Button variant="primary" onClick={() => setDlg('receive')}>Receive stock</Button><Button onClick={() => setDlg('adjust')}>Adjust stock</Button><Button onClick={() => setDlg('edit')}>Edit part</Button>
           <Button variant={p.isActive ? 'danger' : ''} onClick={() => setDlg('toggle')}>{p.isActive ? 'Stop selling' : 'Sell again'}</Button></div>
           : <p className="hint">Read only: receiving and adjusting stock needs the Owner.</p>}</div>
       <div className="detail">
@@ -90,6 +90,7 @@ function PartView({ p }) {
         </div>
       </div>
       <Modal open={dlg === 'receive'} title={`Receive ${p.name}`} onClose={close}><ReceiveForm part={p} onClose={close} /></Modal>
+      <Modal open={dlg === 'edit'} title={`Edit ${p.name}`} onClose={close}>{dlg === 'edit' && <PartForm part={p} onClose={close} />}</Modal>
       <Modal open={dlg === 'adjust'} title={`Adjust ${p.name}`} onClose={close}><AdjustForm part={p} onClose={close} /></Modal>
       <ConfirmDialog open={dlg === 'toggle'} title={p.isActive ? `Stop selling ${p.name}?` : `Sell ${p.name} again?`} body={p.isActive ? 'It disappears from the catalogue for new jobs. Old invoices and history stay.' : 'It returns to the catalogue.'}
         confirmLabel={p.isActive ? 'Stop selling' : 'Sell again'} onCancel={close} onConfirm={() => { patch.mutate({ id: p.id, isActive: !p.isActive }, { onSuccess: () => toast('Saved'), onError: (e) => toast(e.message) }); close() }} />

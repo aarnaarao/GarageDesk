@@ -5,7 +5,7 @@ import { useUI } from '../state/ui'
 import { useDebounce } from '../utils/useDebounce'
 import { useToast } from '../components/Toast'
 import { Async, Skeleton } from '../components/Async'
-import { Button, ConfirmDialog, Empty, Field, Modal, Pager, when } from '../components/ui'
+import { Button, ConfirmDialog, Empty, Field, Modal, Pager, SortTh, when } from '../components/ui'
 const LIMIT = 10
 const fieldErrors = (err) => (Object.keys(err.fields || {}).length ? err.fields : { form: err.message })
 function UserForm({ user, onClose }) {
@@ -57,9 +57,10 @@ function ResetForm({ user, onClose }) {
 export default function Users() {
   const { ui } = useUI()
   const toast = useToast(), patch = usePatchUser()
-  const [q, setQ] = useState(''), [role, setRole] = useState(''), [active, setActive] = useState(''), [offset, setOffset] = useState(0)
+  const [q, setQ] = useState(''), [role, setRole] = useState(''), [active, setActive] = useState(''), [offset, setOffset] = useState(0), [sort, setSort] = useState('name'), [order, setOrder] = useState('asc')
+  const onSort = (f, o) => { setSort(f); setOrder(o); setOffset(0) }
   const [dlg, setDlg] = useState(null)   // { kind: 'new' | 'edit' | 'reset' | 'toggle', user }
-  const list = useUsers({ q: useDebounce(q.trim(), 300), role, active, limit: LIMIT, offset })
+  const list = useUsers({ q: useDebounce(q.trim(), 300), role, active, sort, order, limit: LIMIT, offset })
   const filtering = q || role || active
   const close = () => setDlg(null)
   const toggle = () => patch.mutate({ id: dlg.user.id, isActive: !dlg.user.isActive }, { onSuccess: () => toast(dlg.user.isActive ? `${dlg.user.name} deactivated` : `${dlg.user.name} reactivated`), onError: (e) => toast(e.message) })
@@ -76,7 +77,7 @@ export default function Users() {
       <Async queries={list} skeleton={<Skeleton rows={4} height={52} />}>{({ rows, total }) => rows.length === 0 ? (
         <div className="card"><Empty title={filtering ? 'No users match' : 'No users yet'}>{filtering ? 'Check the spelling or clear the filters.' : 'Add the first user.'}</Empty></div>) : (<>
         <div className="card tablewrap"><table><caption className="sr">Users</caption>
-          <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Last login</th><th scope="col"><span className="sr">Actions</span></th></tr></thead>
+          <thead><tr><SortTh label="Name" field="name" {...{ sort, order, onSort }} /><SortTh label="Email" field="email" {...{ sort, order, onSort }} /><SortTh label="Role" field="role" {...{ sort, order, onSort }} /><th scope="col">Status</th><SortTh label="Last login" field="lastLoginAt" {...{ sort, order, onSort }} /><th scope="col"><span className="sr">Actions</span></th></tr></thead>
           <tbody>{rows.map((u) => { const me = u.id === ui.id; return (
             <tr key={u.id}><th scope="row">{u.name}{me && <span className="chip plain" style={{ marginLeft: 8 }}>You</span>}</th><td>{u.email}</td><td>{u.role}</td>
               <td><span className={`chip ${u.isActive ? 'ok' : 'late'}`}><span aria-hidden="true">{u.isActive ? '●' : '○'}</span>{u.isActive ? 'Active' : 'Deactivated'}</span>{u.mustChangePassword && <span className="chip warn" style={{ marginLeft: 6 }}>Temp password</span>}</td>

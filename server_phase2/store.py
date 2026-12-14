@@ -15,8 +15,8 @@ import permissions as perm
 import security
 import totals
 from errors import AppError
-from models import (AuditLog, Customer, IdempotencyKey, Job, JobEvent, JobLine, Part, Permission, Role, RolePermission,
-                    StockMovement, Supplier, User, Vehicle)
+from models import (Appointment, AuditLog, Customer, IdempotencyKey, Job, JobEvent, JobLine, Part, Permission, Role, RolePermission,
+                    StockMovement, Supplier, User, Vehicle, PurchaseOrder, PurchaseOrderLine)
 from permissions import Principal
 
 STATUSES = ["Received", "In progress", "Ready", "Delivered"]
@@ -742,3 +742,243 @@ def dashboard(db: Session) -> dict:
         "bayUtilisation": round(used / BAYS * 100), "waitingParts": sum(1 for v in open_ if v["partsWaiting"]), "dueByDay": due,
         "workload": [{"mechanic": m, "open": sum(1 for v in open_ if v["mechanicId"] == m["id"])} for m in mechanics(db)],
     }
+
+
+# ------------------------------------------------------------------ editable role permissions (P13)
+def set_role_permissions(db: Session, actor: Principal, role_id, codes: list[str]) -> dict:
+    role = _get(db, Role, role_id, "Role", lock=True)
+    unknown = sorted(set(codes) - set(perm.ALL))
+    if unknown:
+        raise AppError(422, "Unknown permission: " + ", ".join(unknown), {"permissions": "Unknown permission: " + ", ".join(unknown)})
+    if role.name == "Owner" and perm.USERS_MANAGE not in codes:
+        raise AppError(409, "The Owner role must keep 'Manage users', or nobody could fix permissions again.")
+    have = {c: p for c, p in db.execute(select(Permission.code, Permission.id)).all()}
+    current = set(db.scalars(select(Permission.code).join(RolePermission, RolePermission.permission_id == Permission.id).where(RolePermission.role_id == role.id)).all())
+    wanted = set(codes)
+    for code in current - wanted:
+        db.execute(RolePermission.__table__.delete().where(RolePermission.role_id == role.id, RolePermission.permission_id == have[code]))
+    for code in wanted - current:
+        db.add(RolePermission(role_id=role.id, permission_id=have[code]))
+    db.flush()
+    if current != wanted:
+        audit(db, actor.id, "role.permissions_changed", "role", role.id,
+              f"{role.name}: " + ", ".join([f"+{c}" for c in sorted(wanted - current)] + [f"-{c}" for c in sorted(current - wanted)]))
+    return next(r for r in roles(db) if r["id"] == str(role.id))
+
+
+# ------------------------------------------------------------------ purchase orders (P12)
+def _po_stmt():
+    return select(PurchaseOrder).options(joinedload(PurchaseOrder.supplier), joinedload(PurchaseOrder.creator), selectinload(PurchaseOrder.lines).joinedload(PurchaseOrderLine.part))
+
+
+def po_view(po: PurchaseOrder) -> dict:
+    lines = [{"id": str(l.id), "partId": str(l.part_id), "sku": l.part.sku, "partName": l.part.name, "unit": l.part.unit, "qtyOrdered": l.qty_ordered,
+              "qtyReceived": l.qty_received, "unitCost": _f(l.unit_cost), "amount": _f(totals.line_total(l.qty_ordered, l.unit_cost))} for l in po.lines]
+    s = po.supplier
+    return {"id": str(po.id), "number": po.number, "status": po.status, "note": po.note, "supplier": {"id": str(s.id), "name": s.name, "phone": s.phone, "email": s.email},
+            "createdBy": po.creator.name, "createdAt": _iso(po.created_at), "orderedAt": _iso(po.ordered_at), "receivedAt": _iso(po.received_at),
+            "total": round(sum(l["amount"] for l in lines), 2), "lines": lines}
+
+
+def _po(db: Session, po_id, lock=False) -> PurchaseOrder:
+    pid = _uuid(po_id, "Purchase order")
+    if lock:
+        db.execute(select(PurchaseOrder.id).where(PurchaseOrder.id == pid).with_for_update())
+    po = db.scalar(_po_stmt().where(PurchaseOrder.id == pid).execution_options(populate_existing=True))
+    if po is None:
+        raise AppError(404, "Purchase order not found.")
+    return po
+
+
+def list_pos(db: Session, status=None, limit=50, offset=0):
+    stmt = _po_stmt().order_by(PurchaseOrder.created_at.desc(), PurchaseOrder.id)
+    if status:
+        stmt = stmt.where(PurchaseOrder.status == status)
+    rows, total = _paged(db, stmt, limit, offset)
+    return [po_view(p) for p in rows], total
+
+
+def get_po(db: Session, po_id) -> dict:
+    return po_view(_po(db, po_id))
+
+
+def create_po(db: Session, p: Principal, body) -> dict:
+    sup = _supplier(db, body.supplierId)
+    ids = [_uuid(l.partId, "Part") for l in body.lines]
+    if len(set(ids)) != len(ids):
+        raise AppError(422, "Each part can appear once.", {"lines": "Each part can appear once."})
+    parts = {x.id: x for x in db.scalars(select(Part).where(Part.id.in_(ids))).all()}
+    for i in ids:
+        if i not in parts or not parts[i].is_active:
+            raise AppError(422, "A part on this order is unknown or no longer sold.", {"lines": "A part on this order is unknown or no longer sold."})
+    number = f"PO-{db.scalar(text('SELECT nextval(:s)'), {'s': 'po_number_seq'})}"
+    po = PurchaseOrder(number=number, supplier_id=sup.id, note=(body.note or None), created_by=p.id)
+    db.add(po)
+    db.flush()
+    for l, i in zip(body.lines, ids):
+        db.add(PurchaseOrderLine(po_id=po.id, part_id=i, qty_ordered=l.qty, unit_cost=parts[i].cost_price, created_at=NOW))
+    db.flush()
+    audit(db, p.id, "po.created", "purchase_order", po.id, f"{number} to {sup.name}, {len(ids)} lines")
+    return po_view(_po(db, po.id))
+
+
+def order_po(db: Session, p: Principal, po_id) -> dict:
+    po = _po(db, po_id, lock=True)
+    if po.status != "Draft":
+        raise AppError(409, f"This order is already {po.status.lower()}.")
+    po.status, po.ordered_at = "Ordered", datetime.now(timezone.utc)
+    db.flush()
+    audit(db, p.id, "po.ordered", "purchase_order", po.id, po.number)
+    return po_view(_po(db, po.id))
+
+
+def receive_po(db: Session, p: Principal, po_id, body) -> dict:
+    po = _po(db, po_id, lock=True)
+    if po.status != "Ordered":
+        raise AppError(409, "Mark the order as ordered first." if po.status == "Draft" else f"This order is {po.status.lower()}, so nothing more can be received.")
+    by_id = {str(l.id): l for l in po.lines}
+    seen = set()
+    for r in body.lines:
+        line = by_id.get(str(r.lineId))
+        if line is None or r.lineId in seen:
+            raise AppError(422, "Unknown or repeated order line.", {"lines": "Unknown or repeated order line."})
+        seen.add(r.lineId)
+        left = line.qty_ordered - line.qty_received
+        if r.qty > left:
+            msg = f"Only {left} {line.part.unit} still to receive for {line.part.name}."
+            raise AppError(409, msg, {"lines": msg})
+    for r in body.lines:
+        line = by_id[str(r.lineId)]
+        _move_stock(db, line.part_id, r.qty, "receive", p.id, note=f"Received against {po.number} from {po.supplier.name}")
+        line.qty_received += r.qty
+    if all(l.qty_received == l.qty_ordered for l in po.lines):
+        po.status, po.received_at = "Received", datetime.now(timezone.utc)
+    db.flush()
+    audit(db, p.id, "po.received", "purchase_order", po.id, f"{po.number}: " + ", ".join(f"{by_id[r.lineId].part.sku} +{r.qty}" for r in body.lines))
+    return po_view(_po(db, po.id))
+
+
+def cancel_po(db: Session, p: Principal, po_id) -> dict:
+    po = _po(db, po_id, lock=True)
+    if po.status not in ("Draft", "Ordered") or any(l.qty_received for l in po.lines):
+        raise AppError(409, "This order cannot be cancelled: it is closed or stock was already received.")
+    po.status = "Cancelled"
+    db.flush()
+    audit(db, p.id, "po.cancelled", "purchase_order", po.id, po.number)
+    return po_view(_po(db, po.id))
+
+
+# ------------------------------------------------------------------ appointments (P14)
+def _appt_view(a: Appointment) -> dict:
+    return {"id": str(a.id), "customerName": a.customer_name, "phone": a.phone, "registration": a.registration, "make": a.make, "model": a.model, "year": a.year,
+            "complaint": a.complaint, "scheduledAt": _iso(a.scheduled_at), "status": a.status, "jobId": str(a.job_id) if a.job_id else None,
+            "jobNumber": a.job.number if a.job else None}
+
+
+def _capacity(db: Session, when: datetime, except_id=None) -> None:
+    """The garage has six bays, so at most six bookings can start in the same hour."""
+    start = when.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    stmt = select(func.count()).select_from(Appointment).where(Appointment.scheduled_at >= start, Appointment.scheduled_at < start + timedelta(hours=1),
+                                                                Appointment.status.in_(("Booked", "Arrived")))
+    if except_id:
+        stmt = stmt.where(Appointment.id != except_id)
+    if db.scalar(stmt) >= BAYS:
+        raise AppError(409, "That hour is fully booked. Pick another time.", {"scheduledAt": "That hour is fully booked. Pick another time."})
+
+
+def _future(when: datetime) -> None:
+    if when.tzinfo is None:
+        raise AppError(422, "Include a time zone.", {"scheduledAt": "Include a time zone."})
+    if when <= datetime.now(timezone.utc):
+        raise AppError(422, "Pick a time in the future.", {"scheduledAt": "Pick a time in the future."})
+
+
+def create_appointment(db: Session, p: Principal, body) -> dict:
+    _future(body.scheduledAt)
+    db.execute(text("SELECT pg_advisory_xact_lock(7001)"))      # two people booking the last slot at once: one waits, then sees it is full
+    _capacity(db, body.scheduledAt)
+    a = Appointment(customer_name=body.customerName, phone=body.phone, registration=body.registration, make=body.make, model=body.model, year=body.year,
+                    complaint=body.complaint, scheduled_at=body.scheduledAt, created_by=p.id)
+    db.add(a)
+    db.flush()
+    audit(db, p.id, "appointment.created", "appointment", a.id, f"{a.registration} at {_iso(a.scheduled_at)}")
+    return _appt_view(db.scalar(select(Appointment).options(joinedload(Appointment.job)).where(Appointment.id == a.id)))
+
+
+def list_appointments(db: Session, day=None, status=None, limit=100, offset=0):
+    stmt = select(Appointment).options(joinedload(Appointment.job)).order_by(Appointment.scheduled_at, Appointment.id)
+    if day:
+        start = datetime.combine(day, datetime.min.time()).astimezone()      # the server's local day
+        stmt = stmt.where(Appointment.scheduled_at >= start, Appointment.scheduled_at < start + timedelta(days=1))
+    else:
+        stmt = stmt.where(Appointment.scheduled_at >= datetime.now(timezone.utc) - timedelta(hours=12))
+    if status:
+        stmt = stmt.where(Appointment.status == status)
+    rows, total = _paged(db, stmt, limit, offset)
+    return [_appt_view(a) for a in rows], total
+
+
+def _appt(db: Session, appt_id) -> Appointment:
+    aid = _uuid(appt_id, "Appointment")
+    db.execute(select(Appointment.id).where(Appointment.id == aid).with_for_update())
+    a = db.scalar(select(Appointment).options(joinedload(Appointment.job)).where(Appointment.id == aid).execution_options(populate_existing=True))
+    if a is None:
+        raise AppError(404, "Appointment not found.")
+    return a
+
+
+def patch_appointment(db: Session, p: Principal, appt_id, patch: dict) -> dict:
+    a = _appt(db, appt_id)
+    if a.status != "Booked":
+        raise AppError(409, f"This appointment is {a.status.lower()} and cannot be changed.")
+    if patch.get("scheduledAt") is not None:
+        _future(patch["scheduledAt"])
+        db.execute(text("SELECT pg_advisory_xact_lock(7001)"))
+        _capacity(db, patch["scheduledAt"], a.id)
+        a.scheduled_at = patch["scheduledAt"]
+        audit(db, p.id, "appointment.rescheduled", "appointment", a.id, _iso(a.scheduled_at))
+    if patch.get("status"):
+        a.status = patch["status"]
+        audit(db, p.id, f"appointment.{a.status.lower()}", "appointment", a.id, a.registration)
+    db.flush()
+    return _appt_view(a)
+
+
+def check_in(db: Session, p: Principal, appt_id) -> dict:
+    """The car has arrived: create the job card from the booking and link them."""
+    import schemas
+    a = _appt(db, appt_id)
+    if a.status != "Booked":
+        raise AppError(409, f"This appointment is {a.status.lower()}, so it cannot be checked in.")
+    body = schemas.JobCreate(customer=schemas.CustomerIn(name=a.customer_name, phone=a.phone),
+                             vehicle=schemas.VehicleIn(registration=a.registration, make=a.make, model=a.model, year=a.year),
+                             complaint=a.complaint, promisedDate=date.today() + timedelta(days=2))
+    job = create_job(db, p, body)
+    a.status, a.job_id = "Arrived", uuid.UUID(job["id"])
+    db.flush()
+    audit(db, p.id, "appointment.arrived", "appointment", a.id, f"{a.registration} → {job['number']}")
+    return _appt_view(_appt(db, a.id))
+
+
+# ------------------------------------------------------------------ reports (P14)
+def reports_overview(db: Session, days: int = 30) -> dict:
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    paid = db.scalars(_job_stmt().where(Job.paid_at >= since).order_by(Job.paid_at)).unique().all()
+    items: dict = {}
+    mech: dict = {}
+    for j in paid:
+        for l in j.lines:
+            e = items.setdefault(l.description, [0, Decimal(0)])
+            e[0] += l.qty
+            e[1] += totals.line_total(l.qty, l.unit_price)
+        m = mech.setdefault(j.mechanic.name if j.mechanic else "Unassigned", [0, Decimal(0)])
+        m[0] += 1
+        m[1] += totals.total(j.lines)
+    turn = [(j.paid_at - j.created_at).total_seconds() / 86400 for j in paid]
+    all_jobs = db.execute(select(Job.status, func.count()).group_by(Job.status)).all()
+    return {"days": days, "revenue": _f(sum((totals.total(j.lines) for j in paid), Decimal(0))), "jobsPaid": len(paid),
+            "avgTurnaroundDays": round(sum(turn) / len(turn), 1) if turn else 0.0,
+            "topItems": [{"description": k, "qty": v[0], "revenue": _f(v[1])} for k, v in sorted(items.items(), key=lambda kv: -kv[1][1])[:8]],
+            "byMechanic": [{"mechanic": k, "jobsDone": v[0], "revenue": _f(v[1])} for k, v in sorted(mech.items(), key=lambda kv: -kv[1][1])],
+            "byStatus": {s: dict(all_jobs).get(s, 0) for s in STATUSES},
+            "lowStockParts": db.scalar(select(func.count()).select_from(Part).where(Part.is_active.is_(True), Part.stock_qty <= Part.reorder_level))}

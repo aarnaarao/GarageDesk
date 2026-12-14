@@ -33,3 +33,8 @@ def activity(db: DB, limit: int = Query(10, ge=1, le=50)):
 @router.get("/reports/revenue", response_model=list[schemas.RevenueDay], dependencies=[Depends(require(perm.DASHBOARD_VIEW))])
 def revenue(db: DB, days: int = Query(7, ge=1, le=30)):
     return store.revenue(db, days)
+
+
+@router.get("/reports/overview", response_model=schemas.ReportOut, dependencies=[Depends(require(perm.DASHBOARD_VIEW))])
+def overview(db: DB, days: int = Query(30, ge=1, le=365)):
+    return store.reports_overview(db, days)

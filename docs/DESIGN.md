@@ -278,3 +278,17 @@ Login and signup with PBKDF2-hashed passwords, an httpOnly session cookie (nothi
 **Accessibility for the new screens.** Dialogs use the native `<dialog>`: focus moves into it and returns to the button that opened it. Tables have captions and `scope` headers. Tabs follow the ARIA tab pattern with arrow keys. Each form focuses its first invalid field. Password rules say "(met)" or "(not met)" in text. After login the focus lands on the page content (skip link available).
 
 **Still to do by a person** (not something code can supply): the wireframe sketches for these screens, the two-person usability test (Owner creates a user and receives stock; Mechanic adds a part to a job), and a manual keyboard and screen-reader pass.
+
+## 23. Phase 2 extras: orders, permissions, appointments, reports
+
+**Purchase orders.** Draft → Ordered → Received (or Cancelled). A draft is raised from the Reorder list with the suggested quantities, one order per supplier. Receiving is per line and can be partial; each receipt goes through the same single stock function as every other change, so history and totals stay exact. A received or part-received order cannot be cancelled. Lines show "Ordered / Received" with a ✓ when complete (not colour alone).
+
+**Editable permissions.** One matrix (permissions down, roles across) with a Save button per role. The change applies on the person's next request because permissions are read from the database on every request. The Owner role cannot lose "Manage users", so nobody can lock themselves out. Every change is written to the audit log as `+code` / `-code`.
+
+**Appointments.** Day view with Book, Move, No-show, Cancel and Check in. At most six bookings can start in the same hour (one per bay); the server enforces it under a lock so two people booking the last slot cannot both succeed. Checking in creates the job card from the booking and links them; doing it twice is refused.
+
+**Reports.** Paid jobs for the last 7, 30 or 90 days: revenue (with GST), average turnaround, top items and revenue by mechanic. Each table has a text value beside its bar, so the bar is never the only signal.
+
+**Sorting and paging.** Parts, users, movements, audit and orders page on the server. Parts and users sort by clicking a column header (`aria-sort` says which column and which way); the job board has a Sort by control.
+
+**Session return.** If a request gets a 401 (or the saved token is rejected on load), the app remembers the page, shows "Your session ended. Please log in again." and returns there after login. This is covered by the browser test.

@@ -77,9 +77,10 @@ def reference_data(db: Session) -> None:
 
 
 def wipe(db: Session) -> None:
-    db.execute(text("TRUNCATE TABLE idempotency_keys, audit_log, stock_movements, job_events, job_lines, jobs, vehicles, customers, parts, suppliers, "
+    db.execute(text("TRUNCATE TABLE appointments, purchase_order_lines, purchase_orders, idempotency_keys, audit_log, stock_movements, job_events, job_lines, jobs, vehicles, customers, parts, suppliers, "
                     "users, role_permissions, permissions, roles RESTART IDENTITY CASCADE"))
     db.execute(text("ALTER SEQUENCE job_number_seq RESTART WITH 1001"))
+    db.execute(text("ALTER SEQUENCE po_number_seq RESTART WITH 1001"))
 
 
 def demo_data(db: Session) -> None:

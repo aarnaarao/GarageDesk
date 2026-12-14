@@ -213,3 +213,54 @@ class IdempotencyKey(Base):
     key: Mapped[str] = mapped_column(String(160), primary_key=True)
     entity_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     created_at: Mapped[datetime] = stamp()
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+    id: Mapped[uuid.UUID] = pk()
+    number: Mapped[str] = mapped_column(String(20), unique=True)
+    supplier_id: Mapped[uuid.UUID] = fk("suppliers")
+    status: Mapped[str] = mapped_column(String(12), server_default=text("'Draft'"))
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by: Mapped[uuid.UUID] = fk("users")
+    created_at: Mapped[datetime] = stamp()
+    ordered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    supplier: Mapped[Supplier] = relationship()
+    creator: Mapped[User] = relationship()
+    lines: Mapped[list["PurchaseOrderLine"]] = relationship(back_populates="po", order_by="PurchaseOrderLine.created_at")
+    __table_args__ = (CheckConstraint("status IN ('Draft','Ordered','Received','Cancelled')", name="ck_po_status"), Index("ix_po_status", "status"))
+
+
+class PurchaseOrderLine(Base):
+    __tablename__ = "purchase_order_lines"
+    id: Mapped[uuid.UUID] = pk()
+    po_id: Mapped[uuid.UUID] = fk("purchase_orders")
+    part_id: Mapped[uuid.UUID] = fk("parts")
+    qty_ordered: Mapped[int] = mapped_column(Integer)
+    qty_received: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    created_at: Mapped[datetime] = stamp()
+    po: Mapped[PurchaseOrder] = relationship(back_populates="lines")
+    part: Mapped[Part] = relationship()
+    __table_args__ = (CheckConstraint("qty_ordered > 0", name="ck_pol_ordered"), CheckConstraint("qty_received >= 0 AND qty_received <= qty_ordered", name="ck_pol_received"),
+                      UniqueConstraint("po_id", "part_id", name="uq_pol_part"))
+
+
+class Appointment(Base):
+    __tablename__ = "appointments"
+    id: Mapped[uuid.UUID] = pk()
+    customer_name: Mapped[str] = mapped_column(String(80))
+    phone: Mapped[str] = mapped_column(String(15))
+    registration: Mapped[str] = mapped_column(String(20))
+    make: Mapped[str] = mapped_column(String(40))
+    model: Mapped[str] = mapped_column(String(40))
+    year: Mapped[int] = mapped_column(Integer)
+    complaint: Mapped[str] = mapped_column(Text)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(12), server_default=text("'Booked'"))
+    job_id: Mapped[Optional[uuid.UUID]] = fk("jobs", nullable=True)
+    created_by: Mapped[uuid.UUID] = fk("users")
+    created_at: Mapped[datetime] = stamp()
+    job: Mapped[Optional[Job]] = relationship()
+    __table_args__ = (CheckConstraint("status IN ('Booked','Arrived','Cancelled','No-show')", name="ck_appt_status"), Index("ix_appt_time", "scheduled_at"))

@@ -19,6 +19,12 @@ export const useMovements = (id, params = {}) => useQuery({ queryKey: ['movement
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: api.categories })
 export const useSuppliers = () => useQuery({ queryKey: ['suppliers'], queryFn: api.suppliers })
 export const useReorder = () => useQuery({ queryKey: ['reorder'], queryFn: api.reorder })
+export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: api.roles })
+export const usePermissionLabels = () => useQuery({ queryKey: ['permissionLabels'], queryFn: api.permissionLabels, staleTime: Infinity })
+export const usePos = (params = {}) => useQuery({ queryKey: ['pos', params], queryFn: () => api.pos(params), ...keep })
+export const usePo = (id) => useQuery({ queryKey: ['po', id], queryFn: () => api.po(id) })
+export const useAppointments = (params = {}) => useQuery({ queryKey: ['appointments', params], queryFn: () => api.appointments(params), ...keep })
+export const useOverview = (days = 30) => useQuery({ queryKey: ['overview', days], queryFn: () => api.overview(days), ...keep })
 export const useUsers = (params = {}) => useQuery({ queryKey: ['users', params], queryFn: () => api.users(params), ...keep })
 export const useAudit = (params = {}) => useQuery({ queryKey: ['audit', params], queryFn: () => api.audit(params), ...keep })
 function useRefresh() {
@@ -56,11 +62,18 @@ export const usePatchPart = () => useInvalidating(({ id, ...b }) => api.patchPar
 export const useReceive = () => useInvalidating(({ id, ...b }) => api.receive(id, b), STOCK)
 export const useAdjust = () => useInvalidating(({ id, ...b }) => api.adjust(id, b), STOCK)
 export const useCreateSupplier = () => useInvalidating(api.createSupplier, ['suppliers', 'reorder'])
+const PO = ['pos', 'po', 'parts', 'part', 'movements', 'reorder', 'audit', 'services']
+export const useCreatePo = () => useInvalidating(api.createPo, PO)
+export const usePoAction = () => useInvalidating(({ id, action, body }) => (action === 'order' ? api.orderPo(id) : action === 'cancel' ? api.cancelPo(id) : api.receivePo(id, body)), PO)
+export const useCreateAppointment = () => useInvalidating(api.createAppointment, ['appointments', 'audit'])
+export const usePatchAppointment = () => useInvalidating(({ id, ...b }) => api.patchAppointment(id, b), ['appointments', 'audit'])
+export const useCheckIn = () => useInvalidating(api.checkIn, ['appointments', 'jobs', 'dashboard', 'customers', 'audit', 'activity'])
+export const useSetRolePermissions = () => useInvalidating(({ id, permissions }) => api.setRolePermissions(id, permissions), ['roles', 'me', 'audit'])
 export const useCreateUser = () => useInvalidating(api.createUser, ['users', 'audit', 'mechanics'])
 export const usePatchUser = () => useInvalidating(({ id, ...b }) => api.patchUser(id, b), ['users', 'audit', 'mechanics'])
 export const useResetPassword = () => useInvalidating(({ id, ...b }) => api.resetPassword(id, b), ['users', 'audit'])
 // ---- who is logged in. The token is kept in localStorage (see api/client.js) so a refresh keeps the session.
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false })
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity, retry: false, refetchInterval: 60000 })
 export const useLogin = () => {
   const qc = useQueryClient()
   return useMutation({

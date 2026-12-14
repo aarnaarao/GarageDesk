@@ -500,3 +500,168 @@ class Health(BaseModel):
     jobs: int
     failRate: float
     simulatedDelay: bool
+
+
+# ---------------------------------------------------------------- purchase orders, appointments, roles, reports
+class PoLineIn(BaseModel):
+    partId: str
+    qty: int
+
+    @field_validator("qty")
+    @classmethod
+    def _q(cls, v):
+        if not 1 <= v <= 100000:
+            raise ValueError("Enter a quantity of 1 or more.")
+        return v
+
+
+class PoCreate(BaseModel):
+    supplierId: str
+    note: Optional[str] = None
+    lines: list[PoLineIn]
+
+    @field_validator("lines")
+    @classmethod
+    def _l(cls, v):
+        if not v:
+            raise ValueError("Add at least one part.")
+        return v
+
+
+class PoReceiveLine(BaseModel):
+    lineId: str
+    qty: int
+
+    @field_validator("qty")
+    @classmethod
+    def _q(cls, v):
+        if v < 1:
+            raise ValueError("Enter a quantity of 1 or more.")
+        return v
+
+
+class PoReceiveIn(BaseModel):
+    lines: list[PoReceiveLine]
+
+    @field_validator("lines")
+    @classmethod
+    def _l(cls, v):
+        if not v:
+            raise ValueError("Enter a quantity for at least one line.")
+        return v
+
+
+class PoLineOut(BaseModel):
+    id: str
+    partId: str
+    sku: str
+    partName: str
+    unit: str
+    qtyOrdered: int
+    qtyReceived: int
+    unitCost: float
+    amount: float
+
+
+class PoOut(BaseModel):
+    id: str
+    number: str
+    status: Literal["Draft", "Ordered", "Received", "Cancelled"]
+    note: Optional[str] = None
+    supplier: SupplierOut
+    createdBy: str
+    createdAt: str
+    orderedAt: Optional[str] = None
+    receivedAt: Optional[str] = None
+    total: float
+    lines: list[PoLineOut]
+
+
+class AppointmentIn(BaseModel):
+    customerName: str
+    phone: str
+    registration: str
+    make: str
+    model: str
+    year: int
+    complaint: str
+    scheduledAt: datetime
+
+    @field_validator("customerName", "make", "model")
+    @classmethod
+    def _t(cls, v):
+        return _required(v)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return CustomerIn.model_validate({"name": "x", "phone": v}).phone
+
+    @field_validator("registration")
+    @classmethod
+    def _reg(cls, v):
+        m = REG.match(v.strip().upper())
+        if not m:
+            raise ValueError("Use the format KA 01 AB 1234.")
+        return " ".join(m.groups())
+
+    @field_validator("year")
+    @classmethod
+    def _y(cls, v):
+        if not 1980 <= v <= date.today().year + 1:
+            raise ValueError("Enter a year between 1980 and now.")
+        return v
+
+    @field_validator("complaint")
+    @classmethod
+    def _c(cls, v):
+        if len(v.strip()) < 5:
+            raise ValueError("Describe the complaint in a few words.")
+        return v.strip()
+
+
+class AppointmentPatch(BaseModel):
+    status: Optional[Literal["Cancelled", "No-show"]] = None
+    scheduledAt: Optional[datetime] = None
+
+
+class AppointmentOut(BaseModel):
+    id: str
+    customerName: str
+    phone: str
+    registration: str
+    make: str
+    model: str
+    year: int
+    complaint: str
+    scheduledAt: str
+    status: str
+    jobId: Optional[str] = None
+    jobNumber: Optional[str] = None
+
+
+class RolePermsIn(BaseModel):
+    permissions: list[str]
+
+
+class TopItem(BaseModel):
+    description: str
+    qty: int
+    revenue: float
+
+
+class MechanicStat(BaseModel):
+    mechanic: str
+    jobsDone: int
+    revenue: float
+
+
+class ReportOut(BaseModel):
+    days: int
+    revenue: float
+    jobsPaid: int
+    avgTurnaroundDays: float
+    topItems: list[TopItem]
+    byMechanic: list[MechanicStat]
+    byStatus: dict[str, int]
+    lowStockParts: int

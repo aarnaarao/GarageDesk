@@ -52,3 +52,13 @@ def audit(response: Response, db: DB, action: Optional[str] = None, userId: Opti
     rows, total = store.list_audit(db, action, userId, entity, q, limit, offset)
     response.headers["X-Total-Count"] = str(total)
     return rows
+
+
+@router.put("/roles/{role_id}/permissions", response_model=schemas.RoleOut)
+def set_permissions(role_id: str, body: schemas.RolePermsIn, db: DB, p=Depends(require(perm.USERS_MANAGE))):
+    return store.set_role_permissions(db, p, role_id, body.permissions)
+
+
+@router.get("/permissions", response_model=dict[str, str], dependencies=[ADMIN])
+def permission_labels():
+    return perm.LABELS

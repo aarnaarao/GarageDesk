@@ -42,7 +42,7 @@ export const api = {
   activity: (limit) => request('/activity', { params: { limit } }),
   revenue: (days) => request('/reports/revenue', { params: { days } }),
   // account
-  me: () => (token.get() ? request('/auth/me').catch((e) => { if (e.status === 401) { token.set(null); return null } throw e }) : Promise.resolve(null)),
+  me: () => (token.get() ? request('/auth/me').catch((e) => { if (e.status === 401) { try { sessionStorage.setItem('garagedesk.returnTo', location.pathname + location.search) } catch { /* ignore */ } token.set(null); return null } throw e }) : Promise.resolve(null)),
   login: (body) => request('/auth/login', { method: 'POST', body }).then((r) => { token.set(r.token); return r }),
   logout: () => { token.set(null); return Promise.resolve({ ok: true }) },
   changePassword: (body) => request('/auth/change-password', { method: 'POST', body }),
@@ -65,4 +65,21 @@ export const api = {
   createSupplier: (body) => request('/suppliers', { method: 'POST', body }),
   reorder: () => request('/reorder'),
   reorderCsv: () => request('/reorder.csv', { raw: true }),
+  // roles and permissions
+  roles: () => request('/roles'),
+  permissionLabels: () => request('/permissions'),
+  setRolePermissions: (id, permissions) => request(`/roles/${id}/permissions`, { method: 'PUT', body: { permissions } }),
+  // purchase orders
+  pos: (params) => request('/purchase-orders', { params, total: true }),
+  po: (id) => request(`/purchase-orders/${id}`),
+  createPo: (body) => request('/purchase-orders', { method: 'POST', body }),
+  orderPo: (id) => request(`/purchase-orders/${id}/order`, { method: 'POST' }),
+  receivePo: (id, body) => request(`/purchase-orders/${id}/receive`, { method: 'POST', body }),
+  cancelPo: (id) => request(`/purchase-orders/${id}/cancel`, { method: 'POST' }),
+  // appointments and reports
+  appointments: (params) => request('/appointments', { params, total: true }),
+  createAppointment: (body) => request('/appointments', { method: 'POST', body }),
+  patchAppointment: (id, body) => request(`/appointments/${id}`, { method: 'PATCH', body }),
+  checkIn: (id) => request(`/appointments/${id}/check-in`, { method: 'POST' }),
+  overview: (days) => request('/reports/overview', { params: { days } }),
 }
