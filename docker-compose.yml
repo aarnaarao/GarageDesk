@@ -1,0 +1,17 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: garagedesk
+      POSTGRES_PASSWORD: garagedesk
+      POSTGRES_DB: garagedesk
+    ports:
+      - "5432:5432"
+    volumes:
+      - garagedesk_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garagedesk"]
+      interval: 5s
+      retries: 10
+volumes:
+  garagedesk_pgdata:

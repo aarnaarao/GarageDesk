@@ -1,26 +1,15 @@
 # GarageDesk
 
-A front-end-only React app that takes a car from drop-off to a paid invoice. Vite + React 18, `useReducer` + Context, no backend, no browser storage (a refresh resets to `src/data/seed.js` on purpose).
+Garage management: drop-off → job card → mechanic → estimate → GST invoice → payment, with logins, roles, inventory and an audit log.
 
-## Run
-```
-npm install
-npm run dev      # start
-npm test         # unit tests (reducer and selectors)
-npm run build    # production build
-```
+- `web/` React 18 + Vite front end (talks to `server_phase2/`).
+- `server_phase2/` **FastAPI + PostgreSQL 16 + Alembic**: the Phase 2 back end. See its README for the exact Windows PowerShell steps.
+- `server/` the earlier in-memory back end (Phase 1b + cookie login). Kept as a fallback; the current `web/` does not talk to it.
+- `docs/DESIGN.md` research, flows, tokens, states, accessibility, API contract and decisions (sections 22 onwards cover Phase 2).
+- `docker-compose.yml` PostgreSQL 16 for development.
 
-## Features
-- **Tier 1:** dashboard, new job form with validation, job board, job detail with live GST estimate, invoice and payment (read-only once paid, print view).
-- **Tier 2:** search and filter, role switcher (Advisor, Mechanic, Owner), customers list.
-- **Tier 3 (partial):** real bay allocation with no double-booking, dark theme. Not built: parts stock, appointments, revenue chart.
-- **Extras:** vehicle problem map (3D with flat fallback), drag and drop between columns, undo on moves, view transitions, keyboard shortcuts (`/` search, `N` new job), phone tab bar.
+Quick start: `docker compose up -d db`, then follow `server_phase2/README.md`, then `cd web; npm install; npm run dev`.
 
-## Structure
-`src/data` seed and constants, `src/state` reducer, store and selectors, `src/utils`, `src/components`, `src/pages`, `src/styles/tokens.css`.
+Demo logins (development only): ravi@garage.demo / owner123 (Owner), meera@garage.demo / advisor123 (Advisor), imran@garage.demo / mechanic123 (Mechanic).
 
-## Design
-Research, personas, flows, wireframes, tokens, states, accessibility audit and the decisions log are in `docs/DESIGN.md`.
-
-## Screenshots
-Add screenshots of the dashboard, job board, job detail and invoice here.
+Deploying: `web/` builds to static files (Vercel, root directory `web`, with a rewrite of all paths to `/index.html`). The API needs a host that can run Python and PostgreSQL (for example Render or Railway); set `SECRET_KEY` and `DATABASE_URL` there, and point the front end's `/api` at it.

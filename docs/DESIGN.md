@@ -201,3 +201,80 @@ Feedback during review: a race-track animation had nothing to do with a garage, 
 
 ## 18. The dashboard experience
 Final pass on the dashboard. **Live feel:** a ticking clock with a pulsing Live dot. **Workshop scene:** previous and next buttons switch which in-progress car is on the lift (the most delayed first), the next car drives in, the lamp flickers on at load, and the scene tilts slightly with the mouse (off for reduced motion). **Floor plan:** each bay is a painted bay with a top-down car whose body colour shows priority (priority also appears as a text chip), yellow lines for busy bays, red for late, dashed for free. **Cards and tabs:** KPI cards carry icons and a cursor spotlight, and the tab selector slides between sections. All animation respects reduced motion, and every visual value has a text equivalent.
+
+## 19. Phase 2: the API (supersedes the earlier "front end only" notes)
+The brief grew a Python API, so GarageDesk is now `web/` (React) and `server/` (FastAPI). Earlier sections of this document describe the front-end-only version; its screens, states and design decisions still apply, but data now comes from the server.
+
+**Architecture:** React (screens, forms, loading and error states) -> `fetch /api/*` -> FastAPI (routes, validation, totals, simulated delay) -> `store.py` (the only file that touches the in-memory lists, loaded from `seed.py`). No database, no files, one Uvicorn worker. Vite proxies `/api`, so there is no CORS setup.
+
+**Endpoint contract**
+| Method and path | Purpose | Codes |
+|---|---|---|
+| GET /api/jobs | List jobs with customer, vehicle, mechanic, lines and totals; `status` and `q` filters | 200, 422 |
+| POST /api/jobs | Create a job with customer and vehicle inline; reuses a customer by phone and a vehicle by registration | 201, 422 |
+| GET /api/jobs/:id | Job detail | 200, 404 |
+| PATCH /api/jobs/:id | Change status, mechanic, priority, promised date (plus bay, partsWaiting, issues) | 200, 404, 409, 422 |
+| POST /api/jobs/:id/lines | Add a catalogue line (price comes from the server catalogue) | 201, 404, 409, 422 |
+| DELETE /api/jobs/:id/lines/:lineId | Remove a line | 200, 404, 409 |
+| POST /api/jobs/:id/pay | Record payment; refused if already paid | 200, 409, 422 |
+| GET /api/mechanics, /api/services | Lookups | 200 |
+| GET /api/dashboard | Counts, overdue and unpaid jobs, outstanding, collected today, rates, due-by-day, workload | 200 |
+| POST /api/reset | Restore the seed | 200 |
+**Additions beyond the brief's list:** `GET /api/customers` (needed by the Customers screen, F8) and the extra PATCH fields `bay`, `partsWaiting` and `issues` (bay allocation, part shortage flag, vehicle problem map).
+
+**Error shape:** every error is `{ "error": { "message": "...", "fields": { "registration": "..." } } }`. The New job form shows each field message inline, so server errors look the same as client-side ones.
+
+**Rules enforced by the server (409):** no hand over before payment; no double payment; paid jobs are read-only (except moving status); a bay can hold one car; starting work needs a free bay.
+
+**Totals on the server:** `totals.py` computes subtotal, 18% GST, total, days late, overdue and unpaid on every response. The front end only formats them.
+
+**New states (loading, error, retry):** every screen that reads data shows a skeleton while loading and an error panel with **Try again** on failure. Buttons show "Saving..." or are disabled while a request runs, and server messages (for example "Record payment before handing the car over.") appear as toasts. A middleware adds 300 to 600 ms to every response and `FAIL_RATE=0.3` makes 30% of requests fail, so these states can be demonstrated for real.
+
+**Tests:** `pytest` in `server/` runs 13 API tests (totals, validation shape, 404, 409 rules, bays, reset).
+
+**Updated demo script addition:** restart the server to show that the data resets.
+
+## 20. Backend concepts added in phase 2b
+The brief says to keep the backend thin, so every addition stays inside its rules: no database, routes only call `store.py`, one process. Each concept has tests (`pytest`, 26 tests).
+
+| Concept | What it does | Where |
+|---|---|---|
+| **Typed responses** | Every route declares a Pydantic `response_model`, so `/docs` shows the real shapes and every response is validated | `schemas.py`, routers |
+| **Role-based access** | The client sends `X-Role`; the server returns **403** when a role may not do something (Owner is read-only, Mechanic cannot take payment or hand over). There is still no login, so this shows the idea, not real security | `deps.py` |
+| **Optimistic concurrency** | Each job has a `version`. A write sends `If-Match: <version>`; if someone else changed the job first, the server returns **409** and the screen refetches | `store.py`, `api/client.js` |
+| **Idempotency keys** | `Idempotency-Key` on create and pay: a retry returns the first result instead of creating a second job or refusing a second payment | `store.idempotent` |
+| **Audit log** | Every change is recorded (who, what, when). `GET /api/jobs/:id/history` and `GET /api/activity` feed the Activity timeline and the dashboard feed | `store._log` |
+| **Parts stock** | Part lines reduce stock; removing a line restocks; too many returns **409**; the dashboard shows Low and Out of stock badges | `store.add_line`, `/api/parts` |
+| **Reports** | `GET /api/reports/revenue?days=7` feeds the revenue chart | `store.revenue` |
+| **Paging, sorting, filters** | `/api/jobs` accepts `limit`, `offset`, `sort`, `order`, `priority`, `mechanicId`, `overdue`, `unpaid` and returns `X-Total-Count` | `routers/jobs.py` |
+| **Tracing and health** | Every response has `X-Request-ID` and `X-Process-Time-Ms`; each request is logged; `GET /api/health` reports status | `main.py` |
+| **Thread safety** | Requests run in threads, so every change to the data happens under one lock (a test creates 30 jobs at once and checks the numbers are unique) | `store.locked` |
+
+**Added endpoints:** `/api/parts`, `/api/activity`, `/api/reports/revenue`, `/api/jobs/:id/history`, `/api/health`. The seed now has 10 jobs (two older paid jobs feed the revenue chart) and a parts stock table.
+
+**What I would say if asked "why so much for a thin backend?":** the core contract from the brief is unchanged and passes its tests; the extras show the next layer of API design (permissions, concurrency, retries, observability) without breaking the no-database rule, and they are isolated enough to remove.
+
+## 21. Accounts (checkpoint)
+Login and signup with PBKDF2-hashed passwords, an httpOnly session cookie (nothing in browser storage), sessions held in server memory, lockout after 5 wrong passwords in 5 minutes, one message for wrong email and wrong password, an invite code for staff signup (Owner accounts cannot be self-registered), and 401/403 handled by the app (a session that ends returns you to login with a message). Roles now come from the account: Mechanics cannot see money screens (403) and the Owner is read-only. This stands in until the Phase 2 database and JWT version replaces it.
+
+## 22. Phase 2: accounts, roles, inventory (UX decisions)
+
+**Permission patterns (one rule everywhere).**
+- *Hidden*: a control or menu item the role can never use (Mechanic never sees Users, Audit log, Add part, payment).
+- *Disabled with a reason*: a control that is normally available but blocked right now or for this record ("You cannot deactivate your own account", "Only an advisor or owner can assign a mechanic").
+- *403 page*: someone opens a URL they may not use. It names the missing permission and says who can grant it. It is never a blank page. The server also returns 403 for every one of these, so hiding is never the only check.
+- *401*: the token is missing, expired or the account was switched off. The app clears the token, remembers the page, shows "Your session ended. Please log in again." and returns the person to that page after login.
+
+**Navigation** is built from permission codes (`App.jsx` `NAV`), not role names. Owner: Dashboard, Job board, New job, Customers, Inventory, Users, Audit log. Advisor: the same without Users and Audit log. Mechanic: My jobs and Inventory (read only).
+
+**Session flows.** Login shows one message for every failure ("Incorrect email or password."), so it never reveals whether an email exists. Five failures lock that email for five minutes. A temporary password (set by the Owner) forces a "Choose a new password" screen before anything else; the server enforces it too.
+
+**Risky actions.** Deactivating a user and adjusting stock both go through a confirmation that states the result ("Battery will go from 5 to 4 pcs. Reason: …"). Adjustments need a reason and cannot go below zero. Deactivate and reactivate are the only removal; nobody is deleted.
+
+**Inventory clarity.** Stock is always shown with its unit. The low-stock badge reads "Low · 2 pcs left, reorder at 3" and carries a ▼ glyph, "Out of stock" carries ✕, so neither relies on colour. Movement history shows signed change (+4, −1), the running balance, who and why, and uses words for the type (Received, Used on job GD-1006, Returned from job, Adjusted).
+
+**State inventory additions.** 401 (session ended), 403 (no permission), 409 (not enough stock: "Only 2 pcs in stock for Battery 55Ah", shown under the quantity field and as a toast), plus loading, empty and error on every new list.
+
+**Accessibility for the new screens.** Dialogs use the native `<dialog>`: focus moves into it and returns to the button that opened it. Tables have captions and `scope` headers. Tabs follow the ARIA tab pattern with arrow keys. Each form focuses its first invalid field. Password rules say "(met)" or "(not met)" in text. After login the focus lands on the page content (skip link available).
+
+**Still to do by a person** (not something code can supply): the wireframe sketches for these screens, the two-person usability test (Owner creates a user and receives stock; Mechanic adds a part to a job), and a manual keyboard and screen-reader pass.
