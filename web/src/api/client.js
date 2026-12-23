@@ -13,7 +13,8 @@ async function request(path, { method = 'GET', body, params, headers = {}, total
   const auth = token.get() ? { Authorization: `Bearer ${token.get()}` } : {}
   let res
   try {
-    res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...auth, ...headers }, body: body ? JSON.stringify(body) : undefined })
+    const form = typeof FormData !== 'undefined' && body instanceof FormData   // an upload: the browser sets the multipart header itself
+    res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, { method, headers: { ...(body && !form ? { 'Content-Type': 'application/json' } : {}), ...auth, ...headers }, body: body ? (form ? body : JSON.stringify(body)) : undefined })
   } catch { throw new ApiError(0, 'Cannot reach the server. Check that it is running.') }
   if (raw && res.ok) return res.blob()
   const data = await res.json().catch(() => null)
@@ -52,6 +53,13 @@ export const api = {
   patchUser: (id, body) => request(`/users/${id}`, { method: 'PATCH', body }),
   resetPassword: (id, body) => request(`/users/${id}/reset-password`, { method: 'POST', body }),
   audit: (params) => request('/audit', { params, total: true }),
+  // knowledge base (Owner only)
+  kbDocs: (params) => request('/kb/documents', { params, total: true }),
+  kbDoc: (id) => request(`/kb/documents/${id}`),
+  kbUpload: (form) => request('/kb/documents', { method: 'POST', body: form }),
+  kbDelete: (id) => request(`/kb/documents/${id}`, { method: 'DELETE' }),
+  kbReingest: (id, body) => request(`/kb/documents/${id}/reingest`, { method: 'POST', body }),
+  kbChunks: (id, params) => request(`/kb/documents/${id}/chunks`, { params, total: true }),
   // inventory
   parts: (params) => request('/parts', { params, total: true }),
   part: (id) => request(`/parts/${id}`),

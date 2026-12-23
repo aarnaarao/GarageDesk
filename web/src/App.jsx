@@ -22,10 +22,12 @@ import PurchaseOrder from './pages/PurchaseOrder'
 import Appointments from './pages/Appointments'
 import Reports from './pages/Reports'
 import Forbidden from './pages/Forbidden'
+import KnowledgeBase from './pages/KnowledgeBase'
+import KbDocument from './pages/KbDocument'
 // The sidebar is built from permissions, not from role names: [path, label, icon, permission needed]
 const NAV = [
   ['/', 'Dashboard', 'grid', 'dashboard.view'], ['/board', 'Job board', 'board', 'jobs.read_all'], ['/new', 'New job', 'plus', 'jobs.write'], ['/customers', 'Customers', 'users', 'jobs.read_all'], ['/appointments', 'Appointments', 'cal', 'jobs.read_all'], ['/reports', 'Reports', 'coin', 'dashboard.view'],
-  ['/mine', 'My jobs', 'clip', 'jobs.read_own', true], ['/inventory', 'Inventory', 'box', 'inventory.read'], ['/users', 'Users', 'users', 'users.manage'], ['/roles', 'Roles', 'key', 'users.manage'], ['/audit', 'Audit log', 'receipt', 'audit.read'],
+  ['/mine', 'My jobs', 'clip', 'jobs.read_own', true], ['/inventory', 'Inventory', 'box', 'inventory.read'], ['/users', 'Users', 'users', 'users.manage'], ['/roles', 'Roles', 'key', 'users.manage'], ['/audit', 'Audit log', 'receipt', 'audit.read'], ['/knowledge', 'Knowledge base', 'book', 'kb.manage'],
 ]
 export default function App() {
   const { ui, can } = useUI()
@@ -86,6 +88,7 @@ export default function App() {
           <Route path="/users" element={guard('users.manage', <Users />)} /><Route path="/audit" element={guard('audit.read', <Audit />)} />
           <Route path="/appointments" element={guard('jobs.read_all', <Appointments />)} /><Route path="/reports" element={guard('dashboard.view', <Reports />)} />
           <Route path="/roles" element={guard('users.manage', <Roles />)} /><Route path="/orders/:id" element={guard('inventory.read', <PurchaseOrder />)} />
+          <Route path="/knowledge" element={guard('kb.manage', <KnowledgeBase />)} /><Route path="/knowledge/:id" element={guard('kb.manage', <KbDocument />)} />
           <Route path="/account" element={<ChangePassword />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<p>Page not found. <a href={home}>Go home</a>.</p>} />

@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, Uuid, func, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -264,3 +264,94 @@ class Appointment(Base):
     created_at: Mapped[datetime] = stamp()
     job: Mapped[Optional[Job]] = relationship()
     __table_args__ = (CheckConstraint("status IN ('Booked','Arrived','Cancelled','No-show')", name="ck_appt_status"), Index("ix_appt_time", "scheduled_at"))
+
+
+DOC_TYPES = ("owner_manual", "service_manual", "policy", "warranty", "other")
+DOC_STATUSES = ("uploaded", "processing", "ready", "failed")
+JOB_STAGES = ("parse", "clean", "chunk")
+JOB_STATUSES = ("pending", "running", "succeeded", "failed", "skipped")
+
+
+class Document(Base):
+    """One uploaded PDF. Soft-deleted (deleted_at) rather than removed. The same file (sha256) cannot be live twice."""
+    __tablename__ = "documents"
+    id: Mapped[uuid.UUID] = pk()
+    title: Mapped[str] = mapped_column(String(200))
+    doc_type: Mapped[str] = mapped_column(String(20))
+    make: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    model: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    year_from: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    year_to: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    allowed_roles: Mapped[list[str]] = mapped_column(ARRAY(String(30)), server_default=text("'{Owner,Advisor,Mechanic}'"))
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    filename: Mapped[str] = mapped_column(String(255))
+    storage_path: Mapped[str] = mapped_column(String(500))
+    sha256: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    page_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), server_default=text("'uploaded'"))
+    strategy: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    chunk_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    overlap_pct: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    uploaded_by: Mapped[uuid.UUID] = fk("users")
+    created_at: Mapped[datetime] = stamp()
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    jobs: Mapped[list["IngestionJob"]] = relationship(back_populates="document", order_by="IngestionJob.created_at")
+    uploader: Mapped[User] = relationship()
+    __table_args__ = (
+        CheckConstraint("doc_type IN ('owner_manual','service_manual','policy','warranty','other')", name="ck_documents_type"),
+        CheckConstraint("status IN ('uploaded','processing','ready','failed')", name="ck_documents_status"),
+        CheckConstraint("year_from IS NULL OR year_to IS NULL OR year_from <= year_to", name="ck_documents_years"),
+        Index("uq_documents_sha256_live", "sha256", unique=True, postgresql_where=text("deleted_at IS NULL")),
+        Index("ix_documents_created", "created_at"),
+    )
+
+
+class IngestionJob(Base):
+    """One stage (parse, clean or chunk) of one ingestion run of a document, with its status, error and numbers."""
+    __tablename__ = "ingestion_jobs"
+    id: Mapped[uuid.UUID] = pk()
+    document_id: Mapped[uuid.UUID] = fk("documents")
+    run: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    stage: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(10), server_default=text("'pending'"))
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    details: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp())
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    document: Mapped[Document] = relationship(back_populates="jobs")
+    __table_args__ = (
+        CheckConstraint("stage IN ('parse','clean','chunk')", name="ck_jobs_stage"),
+        CheckConstraint("status IN ('pending','running','succeeded','failed','skipped')", name="ck_jobs_status"),
+        UniqueConstraint("document_id", "run", "stage", name="uq_jobs_doc_run_stage"),
+        Index("ix_jobs_document", "document_id"),
+    )
+
+
+EMPTY_TEXT = text("''")      # module-level: inside Chunk a column called "text" hides the sqlalchemy text() function
+
+
+class Chunk(Base):
+    """A passage of a document: its text, page range, section path and token count. The embedding column (pgvector) exists in the
+    database (migration 0006) but is not mapped here yet: it stays empty until week 2."""
+    __tablename__ = "chunks"
+    id: Mapped[uuid.UUID] = pk()
+    document_id: Mapped[uuid.UUID] = fk("documents")
+    ingestion_job_id: Mapped[Optional[uuid.UUID]] = fk("ingestion_jobs", nullable=True)
+    chunk_index: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    page_start: Mapped[int] = mapped_column(Integer)
+    page_end: Mapped[int] = mapped_column(Integer)
+    section_path: Mapped[str] = mapped_column(Text, server_default=EMPTY_TEXT)
+    token_count: Mapped[int] = mapped_column(Integer)
+    strategy: Mapped[str] = mapped_column(String(12))
+    chunk_size: Mapped[int] = mapped_column(Integer)
+    overlap_pct: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = stamp()
+    document: Mapped[Document] = relationship()
+    __table_args__ = (
+        CheckConstraint("page_start >= 1 AND page_end >= page_start", name="ck_chunks_pages"),
+        UniqueConstraint("document_id", "chunk_index", name="uq_chunks_doc_index"),
+        Index("ix_chunks_document", "document_id"),
+    )

@@ -13,3 +13,5 @@ npx playwright install chromium
 npm test
 ```
 `python seed.py --reset` empties the database, so only use it on your development database.
+
+`knowledge.spec.js` (phase 3A) uploads a manual in the Knowledge base screen, watches the three stages finish, checks that a duplicate and a damaged PDF are rejected with a reason, opens the chunk inspector, re-chunks with other settings, and checks that Advisor and Mechanic cannot see the screen. It uses `server_phase2/kb_samples/synthetic_owner_manual.pdf` and can be run repeatedly. `npm test` runs both files.

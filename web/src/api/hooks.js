@@ -26,6 +26,11 @@ export const usePo = (id) => useQuery({ queryKey: ['po', id], queryFn: () => api
 export const useAppointments = (params = {}) => useQuery({ queryKey: ['appointments', params], queryFn: () => api.appointments(params), ...keep })
 export const useOverview = (days = 30) => useQuery({ queryKey: ['overview', days], queryFn: () => api.overview(days), ...keep })
 export const useUsers = (params = {}) => useQuery({ queryKey: ['users', params], queryFn: () => api.users(params), ...keep })
+// While any document is still being processed the list refreshes itself every 1.5 seconds, so the stage pills move on their own.
+const processing = (q) => (q.state.data?.rows ?? []).some((d) => d.status === 'processing')
+export const useKbDocs = (params = {}) => useQuery({ queryKey: ['kbDocs', params], queryFn: () => api.kbDocs(params), refetchInterval: (q) => (processing(q) ? 1500 : false), ...keep })
+export const useKbDoc = (id) => useQuery({ queryKey: ['kbDoc', id], queryFn: () => api.kbDoc(id), refetchInterval: (q) => (q.state.data?.status === 'processing' ? 1500 : false) })
+export const useKbChunks = (id, params = {}) => useQuery({ queryKey: ['kbChunks', id, params], queryFn: () => api.kbChunks(id, params), ...keep })
 export const useAudit = (params = {}) => useQuery({ queryKey: ['audit', params], queryFn: () => api.audit(params), ...keep })
 function useRefresh() {
   const qc = useQueryClient()
@@ -90,3 +95,8 @@ export const useChangePassword = () => {
   const qc = useQueryClient()
   return useMutation({ mutationFn: api.changePassword, onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }) })
 }
+
+const KB = ['kbDocs', 'kbDoc', 'kbChunks', 'audit']
+export const useKbUpload = () => useInvalidating(api.kbUpload, KB)
+export const useKbDelete = () => useInvalidating(api.kbDelete, KB)
+export const useKbReingest = () => useInvalidating(({ id, ...b }) => api.kbReingest(id, b), KB)

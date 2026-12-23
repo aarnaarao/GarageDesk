@@ -19,6 +19,8 @@ os.environ.setdefault("SECRET_KEY", "test_secret_key_for_phase2_tests_only_01234
 os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["SIM_DELAY"] = "off"
 os.environ["FAIL_RATE"] = "0"
+import tempfile  # noqa: E402
+os.environ["KB_STORAGE_DIR"] = tempfile.mkdtemp(prefix="gd_kb_test_")   # uploaded test PDFs never touch your real storage folder
 
 from fastapi.testclient import TestClient  # noqa: E402
 

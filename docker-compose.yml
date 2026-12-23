@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16   # PostgreSQL 16 with the pgvector extension (needed from phase 3A)
     environment:
       POSTGRES_USER: garagedesk
       POSTGRES_PASSWORD: garagedesk

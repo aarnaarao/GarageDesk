@@ -292,3 +292,18 @@ Login and signup with PBKDF2-hashed passwords, an httpOnly session cookie (nothi
 **Sorting and paging.** Parts, users, movements, audit and orders page on the server. Parts and users sort by clicking a column header (`aria-sort` says which column and which way); the job board has a Sort by control.
 
 **Session return.** If a request gets a 401 (or the saved token is rejected on load), the app remembers the page, shows "Your session ended. Please log in again." and returns there after login. This is covered by the browser test.
+
+
+## 24. Phase 3A: knowledge base, ingestion and chunking
+**Tables.** `documents` (one uploaded PDF: metadata, `allowed_roles`, `sha256`, status, soft-delete `deleted_at`), `ingestion_jobs` (one row per stage per run: parse, clean, chunk, with status, error text and numbers in JSONB) and `chunks` (text, page range, section path, token count, the strategy, size and overlap that made it, and an empty `vector(1024)` column for week 2). A partial unique index on `sha256 WHERE deleted_at IS NULL` rejects a duplicate even when two uploads race, and still lets a deleted file come back.
+
+**Pipeline.** Upload saves the file to `KB_STORAGE_DIR` while hashing it (PDF header check, size limit enforced while reading, nothing left behind on rejection), registers the document and its three pending jobs, and starts a background task. Each stage is committed as it starts and ends, so the screen can poll and show live progress. A bad file is a failed job with a readable error and the later stages "skipped"; the task never raises into the API. A new run (different parser, strategy, size or overlap) makes a new set of jobs and replaces the chunks, so the history of runs stays in `ingestion_jobs`.
+
+**Cleaning.** Running headers and footers are found by looking at the first and last three lines of every page, ignoring digits, and removing lines that repeat on at least 40% of the pages (and 3 or more pages). Bare page numbers are removed. A hyphen at the end of a line is joined with the next line only when the next piece starts in lower case. Wrapped lines inside a paragraph are joined back into one line.
+
+**Chunkers.** All three take the same cleaned pages and return chunks with page range, section path and token count.
+- *Fixed:* a sliding window of N tokens, stepping N minus the overlap.
+- *Recursive:* cut on blank line, then line, then sentence, then word until each piece fits, then pack pieces up to N tokens; the overlap repeats the end of the previous chunk, cut at a sentence or line break.
+- *Structure-aware:* find headings, then group text into units (heading, steps, warning, table, text). A warning or table is glued to the procedure before it, a heading to its first paragraph, "Follow these steps:" to the steps. Groups are packed up to N tokens and a new section closes a chunk that is already half full. A group bigger than N is cut with the recursive splitter.
+
+**What I know is weak.** Headings are found by rules on plain text, so unusual manuals need the rules tuned. Token counts are approximate. Tables stay as text lines. Scanned pages fail with a message. These are listed in `docs/phase3a/README.md` so they can be explained at the review.

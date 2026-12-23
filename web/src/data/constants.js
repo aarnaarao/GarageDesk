@@ -23,6 +23,14 @@ export const PARTS = [
 export const PERMISSION_LABELS = {
   'dashboard.view': 'View the dashboard', 'jobs.read_all': 'View all jobs', 'jobs.read_own': 'View your own jobs', 'jobs.write': 'Create and edit jobs, customers and vehicles',
   'jobs.assign': 'Assign a mechanic', 'jobs.status': 'Change job status', 'lines.write': 'Add or remove job lines', 'payments.write': 'Take payment and print invoices',
-  'inventory.read': 'View inventory', 'inventory.write': 'Receive or adjust stock and manage suppliers', 'users.manage': 'Manage users', 'audit.read': 'View the audit log',
+  'inventory.read': 'View inventory', 'inventory.write': 'Receive or adjust stock and manage suppliers', 'users.manage': 'Manage users', 'audit.read': 'View the audit log', 'kb.manage': 'Manage the knowledge base (manuals and policies)',
 }
 export const ROLES = ['Owner', 'Advisor', 'Mechanic']
+
+// Knowledge base (phase 3A)
+export const DOC_TYPES = [['owner_manual', "Owner's manual"], ['service_manual', 'Service manual'], ['policy', 'Internal policy'], ['warranty', 'Warranty'], ['other', 'Other']]
+export const DOC_TYPE_LABEL = Object.fromEntries(DOC_TYPES)
+export const STRATEGIES = [['fixed', 'Fixed size', 'Every N tokens, cutting anywhere. Simple, but can split a sentence or a procedure.'],
+  ['recursive', 'Recursive', 'Splits on paragraph, then line, then sentence, until the pieces fit.'],
+  ['structure', 'Structure-aware', 'Splits on headings and keeps a warning or table with its procedure.']]
+export const PARSERS = [['pypdf', 'pypdf'], ['pdfplumber', 'pdfplumber']]

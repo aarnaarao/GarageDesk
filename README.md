@@ -14,3 +14,6 @@ Quick start: `docker compose up -d db`, then follow `server_phase2/README.md`, t
 Demo logins (development only): ravi@garage.demo / owner123 (Owner), meera@garage.demo / advisor123 (Advisor), imran@garage.demo / mechanic123 (Mechanic).
 
 Deploying: `web/` builds to static files (Vercel, root directory `web`, with a rewrite of all paths to `/index.html`). The API needs a host that can run Python and PostgreSQL (for example Render or Railway); set `SECRET_KEY` and `DATABASE_URL` there, and point the front end's `/api` at it.
+
+## Phase 3A: knowledge base (data and chunking)
+Owner-only screen to upload manuals and policies; each PDF is parsed, cleaned and cut into page-numbered chunks (three chunking strategies), with every stage recorded. Setup steps are in `server_phase2/README.md` (the database image changed to include pgvector). What is built, what is yours to do, and the templates for the experiment log and golden questions are in `docs/phase3a/`.

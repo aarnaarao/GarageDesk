@@ -665,3 +665,74 @@ class ReportOut(BaseModel):
     byMechanic: list[MechanicStat]
     byStatus: dict[str, int]
     lowStockParts: int
+
+
+# ---------------------------------------------------------------- knowledge base (phase 3A)
+class IngestionJobOut(BaseModel):
+    id: str
+    run: int
+    stage: str
+    status: str
+    error: Optional[str] = None
+    details: dict = {}
+    startedAt: Optional[str] = None
+    finishedAt: Optional[str] = None
+
+
+class DocumentOut(BaseModel):
+    id: str
+    title: str
+    docType: str
+    make: Optional[str] = None
+    model: Optional[str] = None
+    yearFrom: Optional[int] = None
+    yearTo: Optional[int] = None
+    allowedRoles: list[str]
+    isSynthetic: bool
+    filename: str
+    sizeBytes: int
+    pageCount: Optional[int] = None
+    status: str
+    chunkCount: int = 0
+    strategy: Optional[str] = None
+    chunkSize: Optional[int] = None
+    overlapPct: Optional[int] = None
+    uploadedBy: str
+    createdAt: str
+    deletedAt: Optional[str] = None
+    run: int = 1
+    jobs: list[IngestionJobOut] = []
+
+
+class ChunkOut(BaseModel):
+    id: str
+    index: int
+    text: str
+    pageStart: int
+    pageEnd: int
+    sectionPath: str
+    tokenCount: int
+    strategy: str
+    chunkSize: int
+    overlapPct: int
+
+
+class ReingestIn(BaseModel):
+    strategy: Literal["fixed", "recursive", "structure"] = "recursive"
+    chunkSize: int = 400
+    overlapPct: int = 15
+    parser: Literal["pypdf", "pdfplumber"] = "pypdf"
+
+    @field_validator("chunkSize")
+    @classmethod
+    def _size(cls, v: int) -> int:
+        if not 50 <= v <= 2000:
+            raise ValueError("Use 50 to 2000 tokens.")
+        return v
+
+    @field_validator("overlapPct")
+    @classmethod
+    def _overlap(cls, v: int) -> int:
+        if not 0 <= v <= 50:
+            raise ValueError("Use 0 to 50 percent.")
+        return v

@@ -23,7 +23,23 @@ If your database has an older, partial schema, wipe it once: `docker compose dow
 **Demo logins (development passwords, change them in any shared environment):**
 ravi@garage.demo / owner123 (Owner) · meera@garage.demo / advisor123 (Advisor) · imran@garage.demo / mechanic123 (Mechanic). Also suresh@, deepak@ and farhan@garage.demo, all with mechanic123.
 
-## Tests (69, against a real PostgreSQL)
+## Phase 3A: knowledge base (new this week)
+1. **Switch the database image to one that has pgvector.** `docker-compose.yml` now uses `pgvector/pgvector:pg16` (same PostgreSQL 16, your data volume is kept):
+```powershell
+docker compose down          # do NOT add -v, that would delete your data
+docker compose up -d
+```
+If PostgreSQL does not run in Docker for you, install the pgvector extension for it instead.
+2. Install the new packages and migrate (venv active, in `server_phase2`):
+```powershell
+pip install -r requirements.txt
+alembic upgrade head          # applies 0006: pgvector, documents, ingestion_jobs, chunks, kb.manage
+```
+3. Restart the API. Log in as the Owner: **Knowledge base** appears in the menu. Try the synthetic PDFs in `kb_samples/`.
+4. Optional settings in `.env`: `KB_STORAGE_DIR` (default `storage/kb`, never commit it) and `KB_MAX_MB` (default 50).
+5. Experiments: `python kb_experiments/compare_parsers.py <pdf>` and `python kb_experiments/chunk_experiments.py <pdf> --samples 20`. Everything else is in `../docs/phase3a/README.md`.
+
+## Tests (against a real PostgreSQL)
 The tests wipe their database, so they use a separate one and refuse to run against a name that does not end in `_test`.
 ```powershell
 docker compose exec db psql -U garagedesk -c "CREATE DATABASE garagedesk_test"

@@ -12,6 +12,9 @@ BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))
 FAIL_RATE = float(os.getenv("FAIL_RATE", "0"))      # e.g. FAIL_RATE=0.2 makes 20% of requests fail
 SIM_DELAY = os.getenv("SIM_DELAY", "on") != "off"    # SIM_DELAY=off removes the 300-600 ms delay
 
+KB_STORAGE_DIR = os.getenv("KB_STORAGE_DIR", "storage/kb")          # uploaded PDFs live here (never commit this folder)
+KB_MAX_MB = int(os.getenv("KB_MAX_MB", "50"))                       # upload size limit
+
 
 def require_secret() -> str:
     if len(SECRET_KEY) < 16 or SECRET_KEY.startswith("change-me"):

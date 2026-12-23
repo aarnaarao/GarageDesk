@@ -255,3 +255,13 @@ dialog.modal{width:min(520px,calc(100vw - 32px));max-width:none;max-height:calc(
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
 .sortbtn{font:inherit;font-weight:700;background:none;border:0;padding:0;color:inherit;cursor:pointer;min-height:32px}.sortbtn:hover{text-decoration:underline}
 .matrix th,.matrix td{text-align:center}.matrix td:first-child,.matrix th:first-child{text-align:left}.matrix input{width:22px;height:22px}
+/* ---- Phase 3A: knowledge base */
+.stages{display:flex;gap:6px;list-style:none;margin:0;padding:0;flex-wrap:wrap}.stages .chip{font-size:.8125rem;padding:1px 9px}
+.block{display:block}tr.gone{opacity:.55}td .err{margin:6px 0 0;max-width:34ch}
+.roles{border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid}.roles legend{font-weight:600;padding:0 6px}
+.adv summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}.adv[open] summary{margin-bottom:8px}
+.stagelist{list-style:none;margin:var(--s2) 0 0;padding:0;display:grid;gap:var(--s2)}.stagelist li{border-top:1px solid var(--line);padding-top:var(--s1)}.stagelist p{margin:4px 0 0}
+.rechunk{display:grid;gap:var(--s1);margin:var(--s3) 0}.rechunk .bar{align-items:end}.quick{justify-content:flex-start}
+.chunks{list-style:none;margin:var(--s2) 0 0;padding:0;display:grid;gap:var(--s2)}
+.chunk header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.chunk .path{color:var(--muted);font-size:var(--t-sm)}
+.chunk pre{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit;font-size:var(--t-sm);line-height:1.5;background:var(--col);border-radius:10px;padding:12px;max-height:340px;overflow:auto}

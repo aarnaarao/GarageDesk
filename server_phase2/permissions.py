@@ -14,16 +14,18 @@ INVENTORY_READ = "inventory.read"
 INVENTORY_WRITE = "inventory.write"
 USERS_MANAGE = "users.manage"
 AUDIT_READ = "audit.read"
+KB_MANAGE = "kb.manage"
 
 LABELS = {
     DASHBOARD_VIEW: "View the dashboard", JOBS_READ_ALL: "View all jobs", JOBS_READ_OWN: "View your own jobs",
     JOBS_WRITE: "Create and edit jobs, customers and vehicles", JOBS_ASSIGN: "Assign a mechanic", JOBS_STATUS: "Change job status",
     LINES_WRITE: "Add or remove job lines", PAYMENTS_WRITE: "Take payment and print invoices", INVENTORY_READ: "View inventory",
     INVENTORY_WRITE: "Receive or adjust stock and manage suppliers", USERS_MANAGE: "Manage users", AUDIT_READ: "View the audit log",
+    KB_MANAGE: "Manage the knowledge base (manuals and policies)",
 }
 ALL = list(LABELS)
 ROLE_PERMISSIONS = {
-    "Owner": [DASHBOARD_VIEW, JOBS_READ_ALL, JOBS_WRITE, JOBS_ASSIGN, JOBS_STATUS, LINES_WRITE, PAYMENTS_WRITE, INVENTORY_READ, INVENTORY_WRITE, USERS_MANAGE, AUDIT_READ],
+    "Owner": [DASHBOARD_VIEW, JOBS_READ_ALL, JOBS_WRITE, JOBS_ASSIGN, JOBS_STATUS, LINES_WRITE, PAYMENTS_WRITE, INVENTORY_READ, INVENTORY_WRITE, USERS_MANAGE, AUDIT_READ, KB_MANAGE],
     "Advisor": [DASHBOARD_VIEW, JOBS_READ_ALL, JOBS_WRITE, JOBS_ASSIGN, JOBS_STATUS, LINES_WRITE, PAYMENTS_WRITE, INVENTORY_READ],
     "Mechanic": [JOBS_READ_OWN, JOBS_STATUS, LINES_WRITE, INVENTORY_READ],
 }
